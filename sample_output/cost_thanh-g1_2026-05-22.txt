@@ -1,0 +1,19 @@
+﻿# Command: python .\costctl.py --region us-west-2 cost --tag Application=Xbrain-w6-project --days 7 --debug
+# Generated: 2026-05-22 14:06:04
+Cost for Application=Xbrain-w6-project over last 7 days (2026-05-15 -> 2026-05-22):
+------------------------------------------------------------
+  No line-item groups returned for this tag.
+
+Debug: AWS Cost Explorer response summary:
+  ResultsByTime entries: 7
+    2026-05-15 -> 2026-05-16: 0 groups
+    2026-05-16 -> 2026-05-17: 0 groups
+    2026-05-17 -> 2026-05-18: 0 groups
+    2026-05-18 -> 2026-05-19: 0 groups
+    2026-05-19 -> 2026-05-20: 0 groups
+    2026-05-20 -> 2026-05-21: 0 groups
+    2026-05-21 -> 2026-05-22: 0 groups
+
+  First day raw groups:
+------------------------------------------------------------
+  TOTAL                                        $     0.00

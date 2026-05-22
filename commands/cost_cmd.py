@@ -66,4 +66,49 @@ def run(args):
         args.tag   — "key=value" string (REQUIRED)
         args.days  — int, default 7
     """
-    raise NotImplementedError("TODO: implement cost — see module docstring")
+    # parse tag
+    tag_key, tag_val = parse_kv(args.tag)
+    days = int(args.days or 7)
+    end = date.today()
+    start = end - timedelta(days=days)
+
+    ce = boto3.client("ce")
+    resp = ce.get_cost_and_usage(
+      TimePeriod={"Start": start.isoformat(), "End": end.isoformat()},
+      Granularity="DAILY",
+      Metrics=["UnblendedCost"],
+      Filter={"Tags": {"Key": tag_key, "Values": [tag_val]}},
+      GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+    )
+
+    totals = defaultdict(float)
+    for day in resp.get("ResultsByTime", []):
+      for g in day.get("Groups", []):
+        service = g.get("Keys", ["Unknown"])[0]
+        amount = float(g.get("Metrics", {}).get("UnblendedCost", {}).get("Amount", "0"))
+        totals[service] += amount
+
+    # print report
+    print(f"Cost for {tag_key}={tag_val} over last {days} days ({start.isoformat()} -> {end.isoformat()}):")
+    print("-" * 60)
+    total_all = 0.0
+    if totals:
+      for service, amt in sorted(totals.items(), key=lambda kv: kv[1], reverse=True):
+        print(f"  {service:40} $ {amt:8.2f}")
+        total_all += amt
+    else:
+      print("  No line-item groups returned for this tag.")
+      print("\nDebug: AWS Cost Explorer response summary:")
+      results = resp.get('ResultsByTime', [])
+      print(f"  ResultsByTime entries: {len(results)}")
+      for day in results:
+        print(f"    {day.get('TimePeriod', {}).get('Start')} -> {day.get('TimePeriod', {}).get('End')}: {len(day.get('Groups', []))} groups")
+      if results:
+        print("\n  First day raw groups:")
+        first_day = results[0]
+        for g in first_day.get('Groups', []):
+          print(f"    service={g.get('Keys', ['Unknown'])[0]}, amount={g.get('Metrics', {}).get('UnblendedCost', {}).get('Amount')}")
+      if not args.debug:
+        print("\nUse --debug for more raw output, or verify that the tag is activated as a cost allocation tag in Billing.")
+    print("-" * 60)
+    print(f"  TOTAL{('' if totals else ''):39} $ {total_all:8.2f}")

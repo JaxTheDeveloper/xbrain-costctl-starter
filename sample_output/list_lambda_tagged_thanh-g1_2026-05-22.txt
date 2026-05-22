@@ -1,0 +1,9 @@
+﻿# Command: python .\scripts\list_lambda.py --region us-west-2 --has-tags
+# Generated: 2026-05-22 14:06:08
+LAMBDA with tags — 5 found:
+------------------------------------------------------------------------------
+  AnomalyLoggingService                    Application=Xbrain-w6-project CostCenter=G1 Environment=dev Owner=huskymudkipper1482004@gmail.com
+  DataAggregationWorker                    Application=Xbrain-w6-project CostCenter=G1 Environment=dev Owner=huskymudkipper1482004@gmail.com
+  AssetReader                              Application=Xbrain-w6-project CostCenter=G1 Environment=dev Owner=huskymudkipper1482004@gmail.com
+  SelfHealing                              Application=Xbrain-w6-project CostCenter=G1 Environment=dev Owner=huskymudkipper1482004@gmail.com
+  MarketUpdater                            Application=Xbrain-w6-project CostCenter=G1 Environment=dev Owner=huskymudkipper1482004@gmail.com

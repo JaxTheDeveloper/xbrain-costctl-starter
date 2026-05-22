@@ -59,9 +59,9 @@ def test_list_ec2_missing_tag():
 def test_list_ec2_combined_tag_and_missing():
     ec2 = boto3.client("ec2", region_name="us-east-1")
     _launch(ec2, {"Environment": "dev", "Owner": "alice"})
-    _launch(ec2, {"Environment": "dev"})  # missing Owner
+    _launch(ec2, {"Environment": "dev"})  # missing owner
     _launch(ec2, {"Environment": "prod", "Owner": "bob"})
-    # dev + missing Owner → exactly 1 match
+    # dev + missing owner -> exactly 1 match
     rows = _list_ec2([("Environment", "dev")], ["Owner"])
     assert len(rows) == 1
 

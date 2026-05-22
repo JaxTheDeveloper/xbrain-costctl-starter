@@ -39,14 +39,35 @@ VERIFY
 ------
     pytest tests/test_clean.py -v
 """
-import boto3
-
-from commands._common import parse_kv
+from commands._common import aws_client, parse_kv
 
 
 def _find_targets(tag_key, tag_val):
     """Return {"ec2": [...], "volume": [...]} matching tag in non-terminal state."""
-    raise NotImplementedError("TODO: implement _find_targets — see test_clean.py")
+    ec2 = aws_client("ec2")
+    targets = {"ec2": [], "volume": []}
+    # instances
+    resp = ec2.describe_instances()
+    for r in resp.get("Reservations", []):
+        for i in r.get("Instances", []):
+            state = i.get("State", {}).get("Name")
+            if state in ("terminated", "shutting-down"):
+                continue
+            tags = {t["Key"]: t["Value"] for t in (i.get("Tags") or [])}
+            if tags.get(tag_key) == tag_val:
+                targets["ec2"].append(i.get("InstanceId"))
+
+    # volumes - only include 'available' volumes
+    vresp = ec2.describe_volumes()
+    for v in vresp.get("Volumes", []):
+        state = v.get("State")
+        if state != "available":
+            continue
+        tags = {t["Key"]: t["Value"] for t in (v.get("Tags") or [])}
+        if tags.get(tag_key) == tag_val:
+            targets["volume"].append(v.get("VolumeId"))
+
+    return targets
 
 
 def run(args):
@@ -56,4 +77,21 @@ def run(args):
         args.tag    — "key=value" string (REQUIRED)
         args.apply  — bool, must be True to actually delete (default False = dry-run)
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    key, val = parse_kv(args.tag)
+    targets = _find_targets(key, val)
+    ec2 = aws_client("ec2")
+    total = len(targets.get("ec2", [])) + len(targets.get("volume", []))
+    if total == 0:
+        print("Nothing to clean")
+        return
+    print(f"Found {total} resources to remove (ec2={len(targets['ec2'])}, volume={len(targets['volume'])})")
+    if not args.apply:
+        print("(dry-run — pass --apply to actually delete)")
+        return
+    # apply
+    for iid in targets.get("ec2", []):
+        ec2.terminate_instances(InstanceIds=[iid])
+        print(f"Terminated EC2 {iid}")
+    for vid in targets.get("volume", []):
+        ec2.delete_volume(VolumeId=vid)
+        print(f"Deleted volume {vid}")

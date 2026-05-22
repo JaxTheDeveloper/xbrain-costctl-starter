@@ -1,5 +1,14 @@
 """Shared helpers used by multiple command modules."""
 
+import os
+import boto3
+
+
+def aws_client(service, region=None):
+    """Create a boto3 client using the configured AWS region."""
+    region_name = region or os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1"
+    return boto3.client(service, region_name=region_name)
+
 
 def parse_kv(s):
     """Parse 'key=value' string into a tuple. Raises ValueError on empty key."""

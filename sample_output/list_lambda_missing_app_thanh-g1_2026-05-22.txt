@@ -1,0 +1,7 @@
+﻿# Command: python .\scripts\list_lambda.py --region us-west-2 --missing-tag Application
+# Generated: 2026-05-22 14:04:23
+LAMBDA missing:Application — 3 found:
+------------------------------------------------------------------------------
+  HuyTestLambdaDontTouch                       (no tags)
+  WSConcurrencyCurtailer-DO-NOT-USE            (no tags)
+  Guard_Lambda                                 (no tags)

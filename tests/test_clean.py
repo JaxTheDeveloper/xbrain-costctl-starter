@@ -42,7 +42,7 @@ def test_clean_dry_run_does_not_delete(capsys):
     clean_run(_args("purpose=practice", apply_=False))
     captured = capsys.readouterr()
     assert "dry-run" in captured.out
-    # Instance should still be running.
+    # instance should still be running.
     states = {
         i["InstanceId"]: i["State"]["Name"]
         for r in ec2.describe_instances()["Reservations"]

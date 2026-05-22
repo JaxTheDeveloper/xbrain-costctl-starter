@@ -1,0 +1,4 @@
+﻿# Command: python .\costctl.py --region us-west-2 list ec2 --missing-tag Application
+# Generated: 2026-05-22 13:57:07
+EC2 — 0 found:
+------------------------------------------------------------------------------

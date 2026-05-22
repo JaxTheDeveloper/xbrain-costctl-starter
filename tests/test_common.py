@@ -44,6 +44,6 @@ def test_tags_match_missing_key_filter():
 
 
 def test_tags_match_no_filter():
-    # Empty filter matches anything.
+    # empty filter matches anything.
     assert tags_match({}, [], [])
     assert tags_match({"A": "1"}, [], [])

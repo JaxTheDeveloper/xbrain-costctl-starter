@@ -38,7 +38,7 @@ def test_terminate_s3_refuses_nonempty(capsys):
     terminate_run(_args("s3", "has-stuff"))
     captured = capsys.readouterr()
     assert "Refusing" in captured.out
-    # Bucket should still exist.
+    # bucket should still exist.
     assert "has-stuff" in [b["Name"] for b in s3.list_buckets()["Buckets"]]
 
 

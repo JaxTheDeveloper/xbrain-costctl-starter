@@ -1,0 +1,5 @@
+﻿# Command: python .\costctl.py --region us-west-2 list rds
+# Generated: 2026-05-22 14:06:06
+RDS — 1 found:
+------------------------------------------------------------------------------
+  w6-db                    db.m6g.large   available    Environment=dev, Owner=huskymudkipper1482004@gmail.com, CostCenter=G1, Application=Xbrain-w6-project, keep=true

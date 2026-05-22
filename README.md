@@ -1,4 +1,4 @@
-# costctl — XBrain W6 side challenge starter
+# THANHHN - G! - costctl — XBrain W6 side challenge starter
 
 A starter scaffold for a small AWS-resource-management CLI. **The CLI structure
 is built; you implement the command logic.** Fork this repo, fill in the
@@ -301,9 +301,7 @@ MIT — see `LICENSE`.
 
 > Replace before submission:
 
-- <name 1>
-- <name 2>
-- <name 3>
+- Thanhhn - Group 1
 
 ---
 

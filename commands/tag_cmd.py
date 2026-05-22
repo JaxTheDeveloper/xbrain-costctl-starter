@@ -34,7 +34,7 @@ VERIFY MANUALLY (no test file for this command)
 -----------------------------------------------
     ./costctl.py tag ec2 --id <real-id> --set Owner=alice
     ./costctl.py list ec2 --tag Owner=alice
-    # Should appear in the list.
+    # should appear in the list.
 
 USEFUL COMBO
 ------------
@@ -42,30 +42,53 @@ USEFUL COMBO
       --id $(./costctl.py list ec2 --missing-tag Application | awk 'NR==4{print $1}') \\
       --set Application=HealthBot
 """
-import boto3
-
-from commands._common import parse_kv
+from commands._common import aws_client, parse_kv
 
 
 def _to_tags(set_args):
     """Convert ['k1=v1', 'k2=v2'] to [{'Key':'k1','Value':'v1'}, ...]."""
-    raise NotImplementedError("TODO: implement _to_tags using parse_kv")
+    tags = []
+    for s in set_args or []:
+        k, v = parse_kv(s)
+        tags.append({"Key": k, "Value": v})
+    return tags
 
 
 def _tag_ec2(rid, tags):
-    raise NotImplementedError("TODO: implement _tag_ec2 using create_tags")
+    ec2 = aws_client("ec2")
+    ec2.create_tags(Resources=[rid], Tags=tags)
+    return tags
 
 
 def _tag_rds(rid, tags):
-    raise NotImplementedError("TODO: implement _tag_rds — remember to fetch ARN first")
+    rds = aws_client("rds")
+    resp = rds.describe_db_instances(DBInstanceIdentifier=rid)
+    arn = resp.get("DBInstances", [])[0].get("DBInstanceArn")
+    rds.add_tags_to_resource(ResourceName=arn, Tags=tags)
+    return tags
 
 
 def _tag_s3(rid, tags):
-    raise NotImplementedError("TODO: implement _tag_s3 — MERGE with existing tags, don't replace")
+    s3 = aws_client("s3")
+    # fetch existing tags, treat missing tagging as empty
+    existing = {}
+    try:
+        resp = s3.get_bucket_tagging(Bucket=rid)
+        existing = {t["Key"]: t["Value"] for t in resp.get("TagSet", [])}
+    except Exception:
+        existing = {}
+    # merge
+    for t in tags:
+        existing[t["Key"]] = t["Value"]
+    new_tagset = [{"Key": k, "Value": v} for k, v in existing.items()]
+    s3.put_bucket_tagging(Bucket=rid, Tagging={"TagSet": new_tagset})
+    return new_tagset
 
 
 def _tag_volume(rid, tags):
-    raise NotImplementedError("TODO: implement _tag_volume using create_tags")
+    ec2 = aws_client("ec2")
+    ec2.create_tags(Resources=[rid], Tags=tags)
+    return tags
 
 
 DISPATCH = {
@@ -84,4 +107,18 @@ def run(args):
         args.id    — resource identifier
         args.set   — list[str], each "key=value"
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    fn = DISPATCH.get(args.type)
+    if not fn:
+        print(f"Unknown type: {args.type}")
+        return
+    tags = _to_tags(args.set)
+    try:
+        applied = fn(args.id, tags)
+        # build summary string
+        kvs = []
+        for t in (applied or tags):
+            kvs.append(f"{t['Key']}={t['Value']}")
+        print(f"Applied {len(kvs)} tag(s) to {args.type} {args.id}: {', '.join(kvs)}")
+    except Exception as e:
+        # best-effort friendly message
+        print(f"Error applying tags: {e}")

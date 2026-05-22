@@ -55,10 +55,30 @@ import boto3
 from datetime import datetime, timedelta, timezone
 from statistics import mean
 
+from commands._common import aws_client, tags_to_dict
+
 
 def _avg_cpu(cw, instance_id, hours):
     """Return average CPU% over last N hours, or None if no datapoints."""
-    raise NotImplementedError("TODO: implement _avg_cpu — use get_metric_statistics")
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=hours)
+    resp = cw.get_metric_statistics(
+        Namespace="AWS/EC2",
+        MetricName="CPUUtilization",
+        Dimensions=[{"Name": "InstanceId", "Value": instance_id}],
+        StartTime=start,
+        EndTime=end,
+        Period=3600,
+        Statistics=["Average"],
+        Unit="Percent",
+    )
+    datapoints = resp.get("Datapoints", [])
+    if not datapoints:
+        return None
+    values = [d["Average"] for d in datapoints if "Average" in d]
+    if not values:
+        return None
+    return mean(values)
 
 
 def run(args):
@@ -68,4 +88,41 @@ def run(args):
         args.threshold  — float, default 5.0 (% CPU)
         args.hours      — int, default 24
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    ec2 = aws_client("ec2")
+    cw = aws_client("cloudwatch")
+    threshold = float(args.threshold)
+    hours = int(args.hours)
+
+    print(f"Scanning running EC2 (excluding keep=true) — threshold {threshold:.1f}% over {hours}h:")
+    print("-" * 78)
+
+    paginator = ec2.get_paginator("describe_instances")
+    idle_ids = []
+    found_any = False
+
+    for page in paginator.paginate(Filters=[{"Name": "instance-state-name", "Values": ["running"]}]):
+        for reservation in page.get("Reservations", []):
+            for instance in reservation.get("Instances", []):
+                found_any = True
+                iid = instance["InstanceId"]
+                itype = instance.get("InstanceType", "")
+                tags = tags_to_dict(instance.get("Tags"))
+                if tags.get("keep", "").lower() == "true":
+                    continue
+
+                avg = _avg_cpu(cw, iid, hours)
+                if avg is None:
+                    cpu_label = "NO DATA"
+                else:
+                    cpu_label = f"{avg:5.2f}%"
+                idle_marker = " <- IDLE" if (avg is not None and avg < threshold) else ""
+                if avg is not None and avg < threshold:
+                    idle_ids.append(iid)
+
+                print(f"  {iid:22}   {itype:12}   cpu_{hours}h={cpu_label:>7}{idle_marker}")
+
+    print("-" * 78)
+    if not found_any:
+        print("No running EC2 instances found.")
+    print(f"\nIdle: {len(idle_ids)} instance(s): {idle_ids}")
+    print("Tip: combo with terminate ->  ./costctl.py terminate ec2 --id <id>")

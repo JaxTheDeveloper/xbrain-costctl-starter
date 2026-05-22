@@ -17,7 +17,7 @@ HELPERS YOU CAN USE
 -------------------
 From commands._common:
   confirm(prompt, force=False) -> bool
-    # If force=True, returns True. Otherwise asks "<prompt> [y/N] " on stdin.
+    # if force=True, returns True. otherwise asks "<prompt> [y/N]" on stdin.
 
 AWS APIS YOU'LL NEED
 --------------------
@@ -50,15 +50,19 @@ VERIFY
 ------
     pytest tests/test_terminate.py -v
 """
-import boto3
 from botocore.exceptions import ClientError
 
-from commands._common import confirm
+from commands._common import aws_client, confirm
 
 
 def _terminate_ec2(rid, force):
     """Terminate one EC2 instance after confirmation."""
-    raise NotImplementedError("TODO: implement _terminate_ec2")
+    if not confirm(f"Terminate EC2 {rid}?", force=force):
+        print("Aborted.")
+        return
+    ec2 = aws_client("ec2")
+    ec2.terminate_instances(InstanceIds=[rid])
+    print(f"Terminated EC2 {rid}")
 
 
 def _terminate_rds(rid, force):
@@ -67,17 +71,38 @@ def _terminate_rds(rid, force):
     Full delete (delete_db_instance) requires a final snapshot decision —
     out of scope for this challenge. Stop is enough to stop billing.
     """
-    raise NotImplementedError("TODO: implement _terminate_rds")
+    if not confirm(f"Stop RDS {rid}?", force=force):
+        print("Aborted.")
+        return
+    rds = aws_client("rds")
+    rds.stop_db_instance(DBInstanceIdentifier=rid)
+    print(f"Stopped RDS {rid}")
 
 
 def _terminate_s3(rid, force):
     """Delete one S3 bucket — refuse if it has any objects."""
-    raise NotImplementedError("TODO: implement _terminate_s3")
+    s3 = aws_client("s3")
+    # refuse if bucket contains objects
+    objs = s3.list_objects_v2(Bucket=rid)
+    count = objs.get("KeyCount", 0)
+    if count:
+        print(f"Refusing — bucket {rid} has {count} object(s). Empty it first.")
+        return
+    if not confirm(f"Delete S3 bucket {rid}?", force=force):
+        print("Aborted.")
+        return
+    s3.delete_bucket(Bucket=rid)
+    print(f"Deleted S3 {rid}")
 
 
 def _terminate_volume(rid, force):
     """Delete one EBS volume after confirmation."""
-    raise NotImplementedError("TODO: implement _terminate_volume")
+    if not confirm(f"Delete volume {rid}?", force=force):
+        print("Aborted.")
+        return
+    ec2 = aws_client("ec2")
+    ec2.delete_volume(VolumeId=rid)
+    print(f"Deleted volume {rid}")
 
 
 DISPATCH = {
@@ -96,4 +121,13 @@ def run(args):
         args.id     — resource identifier
         args.force  — bool, skip confirm if True
     """
-    raise NotImplementedError("TODO: implement run() — wrap DISPATCH[args.type] with try/except ClientError")
+    fn = DISPATCH.get(args.type)
+    if not fn:
+        print(f"Unknown type: {args.type}")
+        return
+    try:
+        fn(args.id, args.force)
+    except ClientError as e:
+        code = e.response.get("Error", {}).get("Code")
+        msg = e.response.get("Error", {}).get("Message")
+        print(f"AWS error [{code}]: {msg}")

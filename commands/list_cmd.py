@@ -34,9 +34,7 @@ VERIFY
 ------
     pytest tests/test_list.py -v
 """
-import boto3
-
-from commands._common import parse_kv, tags_to_dict, tags_match
+from commands._common import aws_client, parse_kv, tags_to_dict, tags_match
 
 
 def _list_ec2(want, missing):
@@ -49,7 +47,18 @@ def _list_ec2(want, missing):
     Returns:
         list of (instance_id, instance_type, state, tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_ec2 — see test_list.py for expected behavior")
+    ec2 = aws_client("ec2")
+    rows = []
+    resp = ec2.describe_instances()
+    for r in resp.get("Reservations", []):
+        for i in r.get("Instances", []):
+            iid = i["InstanceId"]
+            itype = i.get("InstanceType")
+            state = i.get("State", {}).get("Name")
+            tags = tags_to_dict(i.get("Tags"))
+            if tags_match(tags, want, missing):
+                rows.append((iid, itype, state, tags))
+    return rows
 
 
 def _list_rds(want, missing):
@@ -61,7 +70,24 @@ def _list_rds(want, missing):
     Returns:
         list of (db_id, db_class, db_status, tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_rds")
+    rds = aws_client("rds")
+    rows = []
+    resp = rds.describe_db_instances()
+    for db in resp.get("DBInstances", []):
+        db_id = db["DBInstanceIdentifier"]
+        db_class = db.get("DBInstanceClass")
+        db_status = db.get("DBInstanceStatus")
+        arn = db.get("DBInstanceArn")
+        tags = {}
+        if arn:
+            try:
+                t = rds.list_tags_for_resource(ResourceName=arn)
+                tags = tags_to_dict(t.get("TagList"))
+            except Exception:
+                tags = {}
+        if tags_match(tags, want, missing):
+            rows.append((db_id, db_class, db_status, tags))
+    return rows
 
 
 def _list_s3(want, missing):
@@ -73,7 +99,20 @@ def _list_s3(want, missing):
     Returns:
         list of (bucket_name, "bucket", "active", tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_s3")
+    s3 = aws_client("s3")
+    rows = []
+    resp = s3.list_buckets()
+    for b in resp.get("Buckets", []):
+        name = b.get("Name")
+        tags = {}
+        try:
+            t = s3.get_bucket_tagging(Bucket=name)
+            tags = tags_to_dict(t.get("TagSet"))
+        except Exception:
+            tags = {}
+        if tags_match(tags, want, missing):
+            rows.append((name, "bucket", "active", tags))
+    return rows
 
 
 def _list_volume(want, missing):
@@ -83,7 +122,19 @@ def _list_volume(want, missing):
         list of (volume_id, "<type>-<size>GB", state, tags_dict) tuples
         e.g. ("vol-0abc", "gp2-100GB", "in-use", {"purpose": "practice"})
     """
-    raise NotImplementedError("TODO: implement _list_volume")
+    ec2 = aws_client("ec2")
+    rows = []
+    resp = ec2.describe_volumes()
+    for v in resp.get("Volumes", []):
+        vid = v.get("VolumeId")
+        vtype = v.get("VolumeType")
+        size = v.get("Size")
+        state = v.get("State")
+        tags = tags_to_dict(v.get("Tags"))
+        label = f"{vtype}-{size}GB"
+        if tags_match(tags, want, missing):
+            rows.append((vid, label, state, tags))
+    return rows
 
 
 DISPATCH = {
@@ -108,4 +159,21 @@ def run(args):
         args.tag          — list[str], each "key=value"
         args.missing_tag  — list[str], each "key"
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    want = [parse_kv(s) for s in (args.tag or [])]
+    missing = list(args.missing_tag or [])
+    fn = DISPATCH.get(args.type)
+    if not fn:
+        print(f"Unknown type: {args.type}")
+        return
+    rows = fn(want, missing)
+    header_tag = ", ".join([f"{k}={v}" for k, v in want]) if want else ""
+    if header_tag:
+        print(f"{args.type.upper()} {header_tag} — {len(rows)} found:")
+    else:
+        print(f"{args.type.upper()} — {len(rows)} found:")
+    print("-" * 78)
+    for r in rows:
+        # print id, type, state, tags
+        id_, typ, state, tags = r
+        tag_str = ", ".join([f"{k}={v}" for k, v in tags.items()])
+        print(f"  {id_:22}   {typ:12}   {state:10}   {tag_str}")

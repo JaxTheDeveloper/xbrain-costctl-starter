@@ -23,3 +23,6 @@ coverage.xml
 .idea/
 *.swp
 .DS_Store
+
+# misc -- since make is typcally for unix/[osix], i dont have it (needs gnu, and im lazy as hell)
+scripts/
